@@ -1,10 +1,10 @@
 //! Manual mode: run one command against one project (`workflow_dispatch`).
 
+use super::Env;
 use super::exit;
-use super::run::{run_job, Outcome, RunContext};
-use crate::cli::Env;
+use super::run::{Outcome, RunContext, run_job};
 use crate::config::Config;
-use crate::engine::{plan_summary_table, Command, Job};
+use crate::engine::{Command, Job, plan_summary_table};
 use crate::storage::NoopPlanStorage;
 use std::sync::Arc;
 

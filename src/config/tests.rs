@@ -130,11 +130,15 @@ fn step_errors() {
     let bad_action =
         load("projects: []\nworkflows:\n  w:\n    plan:\n      steps:\n        - destroy\n");
     assert!(err_msg(bad_action).contains("unknown step action 'destroy'"));
-    let bad_key = load("projects: []\nworkflows:\n  w:\n    plan:\n      steps:\n        - plan:\n            foo: 1\n");
+    let bad_key = load(
+        "projects: []\nworkflows:\n  w:\n    plan:\n      steps:\n        - plan:\n            foo: 1\n",
+    );
     assert!(err_msg(bad_key).contains("unknown key"));
     let empty = load("projects: []\nworkflows:\n  w:\n    plan:\n      steps: []\n");
     assert!(err_msg(empty).contains("at least one step"));
-    let bad_regex = load("projects: []\nworkflows:\n  w:\n    plan:\n      filter_regex: \"(\"\n      steps: [init]\n");
+    let bad_regex = load(
+        "projects: []\nworkflows:\n  w:\n    plan:\n      filter_regex: \"(\"\n      steps: [init]\n",
+    );
     assert!(err_msg(bad_regex).contains("not a valid regex"));
 }
 
@@ -157,14 +161,18 @@ fn workflow_configuration_fills_missing_keys() {
 
 #[test]
 fn workflow_configuration_rejects_destroy() {
-    let r = load("projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"digger destroy\"]\n");
+    let r = load(
+        "projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"digger destroy\"]\n",
+    );
     let err = format!("{}", r.unwrap_err());
     assert!(err.contains("cannot run 'digger destroy'"), "{}", err);
 }
 
 #[test]
 fn workflow_configuration_rejects_unknown_commands() {
-    let r = load("projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"digger noop\"]\n");
+    let r = load(
+        "projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"digger noop\"]\n",
+    );
     assert!(err_msg(r).contains("unknown command 'digger noop'"));
 }
 
@@ -178,7 +186,7 @@ fn null_workflow_is_the_default_workflow() {
 #[test]
 fn env_vars_resolve_value_and_value_from() {
     let _g = crate::util::test_env_guard();
-    std::env::set_var("NIKAMA_TEST_SECRET", "s3cr3t");
+    crate::util::test_set_var("NIKAMA_TEST_SECRET", "s3cr3t");
     let c = load(
         "projects: []\nworkflows:\n  w:\n    env_vars:\n      state:\n        - name: AWS_REGION\n          value: eu-west-1\n      commands:\n        - name: TF_VAR_x\n          value_from: NIKAMA_TEST_SECRET\n        - name: MISSING\n          value_from: NIKAMA_TEST_DOES_NOT_EXIST\n",
     )
@@ -187,7 +195,7 @@ fn env_vars_resolve_value_and_value_from() {
     assert_eq!(state["AWS_REGION"], "eu-west-1");
     assert_eq!(commands["TF_VAR_x"], "s3cr3t");
     assert_eq!(commands["MISSING"], "");
-    std::env::remove_var("NIKAMA_TEST_SECRET");
+    crate::util::test_remove_var("NIKAMA_TEST_SECRET");
 }
 
 #[test]
@@ -231,34 +239,46 @@ fn unknown_keys_are_rejected() {
 
 #[test]
 fn project_validation_errors() {
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n  - name: a\n    dir: b\n"
-    ))
-    .contains("duplicate project name 'a'"));
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n    workflow: nope\n"
-    ))
-    .contains("workflow 'nope' is not defined"));
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n    depends_on: [zzz]\n"
-    ))
-    .contains("unknown project 'zzz'"));
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n    depends_on: [a]\n"
-    ))
-    .contains("cannot depend on itself"));
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n  - name: a\n    dir: b\n"
+        ))
+        .contains("duplicate project name 'a'")
+    );
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n    workflow: nope\n"
+        ))
+        .contains("workflow 'nope' is not defined")
+    );
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n    depends_on: [zzz]\n"
+        ))
+        .contains("unknown project 'zzz'")
+    );
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n    depends_on: [a]\n"
+        ))
+        .contains("cannot depend on itself")
+    );
     assert!(err_msg(load(
         "projects:\n  - name: a\n    dir: a\n    depends_on: [b]\n  - name: b\n    dir: b\n    depends_on: [a]\n"
     ))
     .contains("cycle"));
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n    apply_requirements: [approved, bogus]\n"
-    ))
-    .contains("invalid apply_requirements value 'bogus'"));
-    assert!(err_msg(load(
-        "projects:\n  - name: a\n    dir: a\n    apply_requirements: [approved, approved]\n"
-    ))
-    .contains("duplicate apply_requirements"));
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n    apply_requirements: [approved, bogus]\n"
+        ))
+        .contains("invalid apply_requirements value 'bogus'")
+    );
+    assert!(
+        err_msg(load(
+            "projects:\n  - name: a\n    dir: a\n    apply_requirements: [approved, approved]\n"
+        ))
+        .contains("duplicate apply_requirements")
+    );
     assert!(
         err_msg(load("projects:\n  - name: ''\n    dir: a\n")).contains("name must not be empty")
     );
@@ -269,14 +289,18 @@ fn project_validation_errors() {
 
 #[test]
 fn top_level_enum_validation() {
-    assert!(err_msg(load(
-        "projects: []\ndependency_configuration:\n  mode: medium\n"
-    ))
-    .contains("hard"));
-    assert!(err_msg(load(
-        "projects: []\ndependency_configuration:\n  on_failure: stop\n"
-    ))
-    .contains("skip_dependents"));
+    assert!(
+        err_msg(load(
+            "projects: []\ndependency_configuration:\n  mode: medium\n"
+        ))
+        .contains("hard")
+    );
+    assert!(
+        err_msg(load(
+            "projects: []\ndependency_configuration:\n  on_failure: stop\n"
+        ))
+        .contains("skip_dependents")
+    );
     assert!(err_msg(load("projects: []\nauto_merge_strategy: fast-forward\n")).contains("squash"));
     assert!(err_msg(load("projects: []\ncomment:\n  mode: many\n")).contains("single"));
     assert!(err_msg(load("projects: []\nconcurrency:\n  max_parallel: 0\n")).contains(">= 1"));
@@ -522,6 +546,51 @@ fn impacted_direct_matches() {
     assert!(impacted_projects(&c, &["unrelated.txt".into()], None).is_empty());
 }
 
+/// Issue #16: a root project (`dir: .`) is not impacted by changes that
+/// belong to a project nested inside it, unless an include pattern says so.
+#[test]
+fn impacted_root_project_leaves_nested_projects_alone() {
+    let c = load(
+        r#"
+projects:
+  - name: root
+    dir: .
+  - name: dev
+    dir: dev
+  - name: envs
+    dir: envs
+  - name: prod
+    dir: envs/prod
+"#,
+    )
+    .unwrap();
+    let one = |f: &str| names(&impacted_projects(&c, &[f.into()], None)).join(",");
+    assert_eq!(one("main.tf"), "root");
+    assert_eq!(one("modules/vpc/main.tf"), "root");
+    assert_eq!(one("dev/main.tf"), "dev");
+    assert_eq!(one("envs/shared.tf"), "envs");
+    assert_eq!(one("envs/prod/main.tf"), "prod");
+    // A directory that merely shares a prefix is not nested.
+    assert_eq!(one("dev-tools/x.tf"), "root");
+
+    // An explicit include pattern restores the wide match.
+    let c = load(
+        r#"
+projects:
+  - name: root
+    dir: .
+    include_patterns: ["**/*"]
+  - name: dev
+    dir: dev
+"#,
+    )
+    .unwrap();
+    assert_eq!(
+        names(&impacted_projects(&c, &["dev/main.tf".into()], None)),
+        vec!["root", "dev"]
+    );
+}
+
 #[test]
 fn impacted_hard_mode_adds_dependents_in_config_order() {
     let c = impact_config("hard");
@@ -581,10 +650,12 @@ fn allowed_providers_are_normalised_and_validated() {
     ));
     assert!(msg.contains("allowed_providers"), "{}", msg);
     assert!(msg.contains("invalid provider pattern 'aws'"), "{}", msg);
-    assert!(load("projects:\n  - name: a\n    dir: a\n")
-        .unwrap()
-        .allowed_providers
-        .is_empty());
+    assert!(
+        load("projects:\n  - name: a\n    dir: a\n")
+            .unwrap()
+            .allowed_providers
+            .is_empty()
+    );
 }
 
 #[test]
@@ -627,8 +698,10 @@ fn wakeup_word_accepts_a_string_or_a_list() {
 fn wakeup_word_rejects_bad_values() {
     assert!(err_msg(load("projects: []\nwakeup_word: ''\n")).contains("must not be empty"));
     assert!(err_msg(load("projects: []\nwakeup_word: []\n")).contains("at least one word"));
-    assert!(err_msg(load("projects: []\nwakeup_word: 'tf bot'\n"))
-        .contains("must not contain whitespace"));
+    assert!(
+        err_msg(load("projects: []\nwakeup_word: 'tf bot'\n"))
+            .contains("must not contain whitespace")
+    );
     assert!(err_msg(load("projects: []\nwakeup_word: '-p'\n")).contains("must not start with '-'"));
 }
 
@@ -648,7 +721,9 @@ fn workflow_configuration_accepts_the_configured_wakeup_word() {
         c.workflows["default"].configuration.on_pull_request_pushed,
         vec!["nikama plan"]
     );
-    let r = load("projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"tf plan\"]\n");
+    let r = load(
+        "projects: []\nworkflows:\n  w:\n    workflow_configuration:\n      on_pull_request_pushed: [\"tf plan\"]\n",
+    );
     assert!(err_msg(r).contains("unknown command 'tf plan'"));
 }
 

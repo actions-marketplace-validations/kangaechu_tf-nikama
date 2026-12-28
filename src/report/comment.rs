@@ -11,6 +11,9 @@ pub enum RowStatus {
     Pending,
     Running,
     NoChanges,
+    /// Planned actions only rewrite the state (imports, moves, state
+    /// removals, outputs); no real object is created, changed or destroyed.
+    StateOnly,
     Changes,
     Applied,
     Destroyed,
@@ -29,6 +32,7 @@ impl RowStatus {
             RowStatus::Running => "🔄 running".into(),
             RowStatus::NoChanges => "✅ no changes".into(),
             RowStatus::Changes => "🟡 changes".into(),
+            RowStatus::StateOnly => "🔵 state only".into(),
             RowStatus::Applied => "✅ applied".into(),
             RowStatus::Destroyed => "💥 destroyed".into(),
             RowStatus::Locked => "🔒 locked".into(),
@@ -39,10 +43,12 @@ impl RowStatus {
         }
     }
 
+    #[cfg(test)]
     pub fn is_failure(&self) -> bool {
         matches!(self, RowStatus::Failed | RowStatus::LockedByOther(_))
     }
 
+    #[cfg(test)]
     pub fn is_terminal(&self) -> bool {
         !matches!(self, RowStatus::Pending | RowStatus::Running)
     }
@@ -82,7 +88,10 @@ impl ProjectRow {
     }
 }
 
-fn format_started_at(started_at: chrono::DateTime<chrono::Utc>, timezone: chrono_tz::Tz) -> String {
+pub(crate) fn format_time(
+    started_at: chrono::DateTime<chrono::Utc>,
+    timezone: chrono_tz::Tz,
+) -> String {
     started_at
         .with_timezone(&timezone)
         .format("%Y-%m-%d %H:%M %Z")
@@ -116,7 +125,7 @@ impl RunReport {
             marker: marker.to_string(),
             command,
             run_url: run_url.to_string(),
-            started_at: format_started_at(chrono::Utc::now(), timezone),
+            started_at: format_time(chrono::Utc::now(), timezone),
             rows: BTreeMap::new(),
             notes: Vec::new(),
             show_empty_plans,
@@ -131,6 +140,7 @@ impl RunReport {
             .or_insert_with(|| ProjectRow::new(name))
     }
 
+    #[cfg(test)]
     pub fn any_failed(&self) -> bool {
         self.rows.values().any(|r| r.status.is_failure())
     }
@@ -189,6 +199,10 @@ impl RunReport {
                 row.plan_summary.as_ref().is_some_and(|p| p.import > 0)
             }
         });
+        let with_forget = !is_apply
+            && visible().any(|row| row.plan_summary.as_ref().is_some_and(|p| p.forget > 0));
+        let with_moved = !is_apply
+            && visible().any(|row| row.plan_summary.as_ref().is_some_and(|p| p.moved > 0));
         let mut s = String::new();
         let mut cols: Vec<&str> = if is_apply {
             vec!["+", "~", "-"]
@@ -197,6 +211,12 @@ impl RunReport {
         };
         if with_import {
             cols.push("↓");
+        }
+        if with_forget {
+            cols.push("Remove from state");
+        }
+        if with_moved {
+            cols.push("Moved");
         }
         s.push_str(&format!("| Project | Status | {} |\n", cols.join(" | ")));
         s.push_str(&format!("|---|---|{}\n", "---|".repeat(cols.len())));
@@ -218,6 +238,12 @@ impl RunReport {
                         let mut v = vec![p.create, p.update, p.delete, p.replace];
                         if with_import {
                             v.push(p.import);
+                        }
+                        if with_forget {
+                            v.push(p.forget);
+                        }
+                        if with_moved {
+                            v.push(p.moved);
                         }
                         v.iter().map(u32::to_string).collect()
                     })
@@ -256,9 +282,6 @@ impl RunReport {
             (Some(k), Some(d)) => (k, d),
             _ => return None,
         };
-        if row.status == RowStatus::NoChanges && self.show_empty_plans != ShowEmptyPlans::Details {
-            return None;
-        }
         let title = match kind {
             DetailKind::Plan => format!(
                 "<b>{}</b> · plan output{}",
@@ -394,6 +417,32 @@ impl RunReport {
 mod tests {
     use super::*;
 
+    #[test]
+    fn shows_state_only_plans_when_hiding_empty_plans() {
+        let mut r = report();
+        r.rows.clear();
+        r.show_empty_plans = ShowEmptyPlans::Hide;
+        let row = r.row_mut("deleted");
+        row.status = RowStatus::StateOnly;
+        row.plan_summary = Some(PlanSummary {
+            forget: 7,
+            ..Default::default()
+        });
+        let row = r.row_mut("renamed");
+        row.status = RowStatus::StateOnly;
+        row.plan_summary = Some(PlanSummary {
+            moved: 2,
+            ..Default::default()
+        });
+        r.row_mut("empty").status = RowStatus::NoChanges;
+
+        let body = &r.render()[0];
+        assert!(body.contains("| ± | Remove from state | Moved |"));
+        assert!(body.contains("| deleted | 🔵 state only | 0 | 0 | 0 | 0 | 7 | 0 |"));
+        assert!(body.contains("| renamed | 🔵 state only | 0 | 0 | 0 | 0 | 0 | 2 |"));
+        assert!(!body.contains("| empty |"));
+    }
+
     fn report() -> RunReport {
         let mut r = RunReport::new(
             chrono_tz::UTC,
@@ -428,23 +477,20 @@ mod tests {
         let utc = "2026-01-15T18:30:00Z"
             .parse::<chrono::DateTime<chrono::Utc>>()
             .unwrap();
+        assert_eq!(format_time(utc, chrono_tz::UTC), "2026-01-15 18:30 UTC");
         assert_eq!(
-            format_started_at(utc, chrono_tz::UTC),
-            "2026-01-15 18:30 UTC"
-        );
-        assert_eq!(
-            format_started_at(utc, chrono_tz::Asia::Tokyo),
+            format_time(utc, chrono_tz::Asia::Tokyo),
             "2026-01-16 03:30 JST"
         );
         assert_eq!(
-            format_started_at(utc, chrono_tz::America::New_York),
+            format_time(utc, chrono_tz::America::New_York),
             "2026-01-15 13:30 EST"
         );
         let summer = "2026-07-15T18:30:00Z"
             .parse::<chrono::DateTime<chrono::Utc>>()
             .unwrap();
         assert_eq!(
-            format_started_at(summer, chrono_tz::America::New_York),
+            format_time(summer, chrono_tz::America::New_York),
             "2026-07-15 14:30 EDT"
         );
     }

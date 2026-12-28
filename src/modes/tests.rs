@@ -1,15 +1,16 @@
 //! Orchestration tests: apply gating, summaries, dependency-level execution.
 
 use super::pr_event::{
-    acquire_locks, all_plans_empty, apply_gate, check_approved, check_blocked, check_undiverged,
-    closed_pr_rejection, draft_pr_rejection, no_lock_reason, release_no_change_locks,
-    required_checks, set_noop_statuses, summarize, sweep_locks, ApplyGate, PlanLocking,
+    ApplyGate, PlanLocking, acquire_locks, all_plans_empty, apply_gate, check_approved,
+    check_blocked, check_undiverged, closed_pr_rejection, draft_pr_rejection, no_lock_reason,
+    release_locks_after_merge, release_no_change_locks, required_checks, set_noop_statuses,
+    summarize, sweep_locks,
 };
-use super::run::{run_by_levels, JobResult, Outcome, RunContext};
+use super::run::{JobResult, Outcome, RunContext, run_by_levels};
 use crate::config::load_from_str;
 use crate::engine::{Command, Job, PlanResult, PlanSummary};
-use crate::github::client::{CheckContext, CheckKind, CompareInfo, MergeRequirements, ReviewInfo};
 use crate::github::PrInfo;
+use crate::github::client::{CheckContext, CheckKind, CompareInfo, MergeRequirements, ReviewInfo};
 use crate::storage::{NoopPlanStorage, PlanMeta, PlanStorage, StoredPlan};
 use std::sync::Arc;
 
@@ -182,35 +183,43 @@ fn approved_requirement() {
     .unwrap_err();
     assert!(err.contains("changes requested by @bob"), "{}", err);
     // Approval after changes requested by the same reviewer resolves it.
-    assert!(check_approved(
-        &[
-            review("bob", "CHANGES_REQUESTED"),
-            review("bob", "APPROVED")
-        ],
-        "author"
-    )
-    .is_ok());
+    assert!(
+        check_approved(
+            &[
+                review("bob", "CHANGES_REQUESTED"),
+                review("bob", "APPROVED")
+            ],
+            "author"
+        )
+        .is_ok()
+    );
     // Another reviewer's outstanding request blocks even with an approval.
-    assert!(check_approved(
-        &[
-            review("bob", "APPROVED"),
-            review("carol", "CHANGES_REQUESTED")
-        ],
-        "author"
-    )
-    .is_err());
+    assert!(
+        check_approved(
+            &[
+                review("bob", "APPROVED"),
+                review("carol", "CHANGES_REQUESTED")
+            ],
+            "author"
+        )
+        .is_err()
+    );
     // A dismissed approval no longer counts.
-    assert!(check_approved(
-        &[review("bob", "APPROVED"), review("bob", "DISMISSED")],
-        "author"
-    )
-    .is_err());
+    assert!(
+        check_approved(
+            &[review("bob", "APPROVED"), review("bob", "DISMISSED")],
+            "author"
+        )
+        .is_err()
+    );
     // A later comment does not revoke an approval.
-    assert!(check_approved(
-        &[review("bob", "APPROVED"), review("bob", "COMMENTED")],
-        "author"
-    )
-    .is_ok());
+    assert!(
+        check_approved(
+            &[review("bob", "APPROVED"), review("bob", "COMMENTED")],
+            "author"
+        )
+        .is_ok()
+    );
 }
 
 #[test]
@@ -235,11 +244,13 @@ fn reviews_from_users_without_write_access_are_ignored() {
 
 #[test]
 fn undiverged_requirement() {
-    assert!(check_undiverged(&CompareInfo {
-        ahead_by: 3,
-        behind_by: 0
-    })
-    .is_ok());
+    assert!(
+        check_undiverged(&CompareInfo {
+            ahead_by: 3,
+            behind_by: 0
+        })
+        .is_ok()
+    );
     let err = check_undiverged(&CompareInfo {
         ahead_by: 3,
         behind_by: 2,
@@ -922,7 +933,12 @@ async fn mock_pr_state(server: &MockServer, number: u64, state: &str) {
 fn pr_locker(server: &MockServer, backend: Arc<dyn Lock>) -> PrLocker {
     PrLocker::new(
         backend,
-        crate::github::GithubClient::new("t", "o", "r", Some(&server.uri())),
+        Arc::new(crate::github::GithubClient::new(
+            "t",
+            "o",
+            "r",
+            Some(&server.uri()),
+        )),
     )
 }
 
@@ -1094,6 +1110,54 @@ async fn sweep_releases_only_this_prs_other_locks() {
     assert_eq!(mem.holder("o/r#z").await.unwrap(), Some(2));
     assert_eq!(mem.holder("x/y#a").await.unwrap(), Some(1));
     assert!(!storage.exists("o-r-1-eks.tfplan").await.unwrap());
+}
+
+/// Issue #59: a merge made by nikama itself triggers no `closed` event, so
+/// the run that merged the PR releases every lock it holds and says so.
+#[tokio::test]
+async fn auto_merge_releases_every_lock_of_the_merged_pr() {
+    use wiremock::matchers::body_string_contains;
+
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/repos/o/r/issues/1/comments"))
+        .and(body_string_contains(
+            "released lock of `a` (pull request merged)",
+        ))
+        .and(body_string_contains(
+            "released lock of `eks` (pull request merged)",
+        ))
+        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({"id": 5})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let mem = Arc::new(MemLock::holding(&[
+        ("o/r#a", 1),
+        ("o/r#eks", 1),
+        ("o/r#z", 2),
+        ("x/y#a", 1),
+    ]));
+    let locker = pr_locker(&server, mem.clone());
+    let storage = MemoryStorage::with("o-r-1-eks.tfplan", Some("sha"));
+    let github = crate::github::GithubClient::new("t", "o", "r", Some(&server.uri()));
+    release_locks_after_merge(&locker, &storage, &github, 1, "o/r").await;
+    assert_eq!(mem.holder("o/r#a").await.unwrap(), None);
+    assert_eq!(mem.holder("o/r#eks").await.unwrap(), None);
+    assert_eq!(mem.holder("o/r#z").await.unwrap(), Some(2));
+    assert_eq!(mem.holder("x/y#a").await.unwrap(), Some(1));
+    assert!(!storage.exists("o-r-1-eks.tfplan").await.unwrap());
+}
+
+#[tokio::test]
+async fn auto_merge_posts_nothing_when_the_merged_pr_holds_no_lock() {
+    let server = MockServer::start().await;
+    let mem = Arc::new(MemLock::holding(&[("o/r#z", 2)]));
+    let locker = pr_locker(&server, mem.clone());
+    let storage = MemoryStorage::default();
+    let github = crate::github::GithubClient::new("t", "o", "r", Some(&server.uri()));
+    release_locks_after_merge(&locker, &storage, &github, 1, "o/r").await;
+    assert!(server.received_requests().await.unwrap().is_empty());
+    assert_eq!(mem.holder("o/r#z").await.unwrap(), Some(2));
 }
 
 // ---------------------------------------------------------------------------
@@ -1275,12 +1339,14 @@ async fn plan_comment_on_merged_pr_is_rejected_with_a_comment() {
         result.map(|t| t.is_some())
     );
     // The changed-files endpoint was never called: rejection happens first.
-    assert!(server
-        .received_requests()
-        .await
-        .unwrap()
-        .iter()
-        .all(|r| !r.url.path().ends_with("/files")));
+    assert!(
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| !r.url.path().ends_with("/files"))
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1427,12 +1493,14 @@ async fn plan_comment_on_draft_pr_is_rejected_with_a_comment() {
         result.map(|t| t.is_some())
     );
     // The changed-files endpoint was never called: rejection happens first.
-    assert!(server
-        .received_requests()
-        .await
-        .unwrap()
-        .iter()
-        .all(|r| !r.url.path().ends_with("/files")));
+    assert!(
+        server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .all(|r| !r.url.path().ends_with("/files"))
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1720,7 +1788,9 @@ fn branch_filter_notes_explain_unmatched_selectors() {
     // The name and the alias refer to the same project: one note.
     assert_eq!(
         notes,
-        vec!["project 'prod' only runs for pull requests into branches matching `^main$`, not `develop`"]
+        vec![
+            "project 'prod' only runs for pull requests into branches matching `^main$`, not `develop`"
+        ]
     );
     // `-d` selectors are explained the same way.
     let by_dir = branch_filter_notes(&config, &[], &["./infra/app/".into()], "develop");
@@ -1793,9 +1863,11 @@ fn extra_args_rejection_cases() {
     .unwrap();
     let target = vec!["-target=module.a".to_string()];
     assert_eq!(extra_args_rejection(&off, Command::Plan, &[], false), None);
-    assert!(extra_args_rejection(&off, Command::Plan, &target, false)
-        .unwrap()
-        .contains("not enabled in this repository"));
+    assert!(
+        extra_args_rejection(&off, Command::Plan, &target, false)
+            .unwrap()
+            .contains("not enabled in this repository")
+    );
     assert_eq!(
         extra_args_rejection(&on, Command::Plan, &target, false),
         None
@@ -1868,10 +1940,12 @@ async fn plan_comment_with_extra_args_sets_them_on_every_job() {
     assert_eq!(trigger.extra_args, vec!["-target=module.x"]);
     assert_eq!(trigger.jobs.len(), 1);
     assert_eq!(trigger.jobs[0].extra_args, vec!["-target=module.x"]);
-    assert!(trigger
-        .notes
-        .iter()
-        .any(|n| n.contains("`plan` runs with extra arguments `-target=module.x`")));
+    assert!(
+        trigger
+            .notes
+            .iter()
+            .any(|n| n.contains("`plan` runs with extra arguments `-target=module.x`"))
+    );
 
     // A disallowed argument is refused with a comment and nothing runs.
     let err = match build_trigger(

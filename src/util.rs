@@ -108,13 +108,33 @@ pub(crate) fn test_env_guard() -> std::sync::MutexGuard<'static, ()> {
     LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Set a process environment variable from a test.
+///
+/// Callers must hold the guard returned by [`test_env_guard`].
+#[cfg(test)]
+pub(crate) fn test_set_var(name: &str, value: &str) {
+    // SAFETY: tests that mutate the environment are serialised by `test_env_guard`,
+    // which the caller is required to hold for the duration of the test.
+    unsafe { std::env::set_var(name, value) }
+}
+
+/// Remove a process environment variable from a test.
+///
+/// Callers must hold the guard returned by [`test_env_guard`].
+#[cfg(test)]
+pub(crate) fn test_remove_var(name: &str) {
+    // SAFETY: see `test_set_var`.
+    unsafe { std::env::remove_var(name) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn expands_env() {
-        std::env::set_var("NIKAMA_TEST_X", "hello");
+        let _g = test_env_guard();
+        test_set_var("NIKAMA_TEST_X", "hello");
         assert_eq!(expand_env("a $NIKAMA_TEST_X b"), "a hello b");
         assert_eq!(expand_env("${NIKAMA_TEST_X}!"), "hello!");
         assert_eq!(expand_env("$NIKAMA_TEST_UNSET-"), "-");

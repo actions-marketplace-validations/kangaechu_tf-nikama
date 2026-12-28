@@ -130,7 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/merge', github.event.issue.number) || '' }}
+          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/{1}', github.event.issue.number, github.event.issue.state == 'closed' && 'head' || 'merge') || '' }}
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
@@ -138,7 +138,7 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::123456789012:role/nikama
           aws-region: ap-northeast-1
-      - uses: kangaechu/tf-nikama@v0.9.0
+      - uses: kangaechu/tf-nikama@v0.13.0
         with:
           upload-plan-destination: aws
           upload-plan-destination-s3-bucket: my-plan-bucket
@@ -159,7 +159,8 @@ projects:
 
 **さらに詳しく**
 
-- [`docs/CONFIGURATION.ja.md`](docs/CONFIGURATION.ja.md): 実行の流れ（ロック、apply の条件、自動マージ）、ロックと plan 保存のプロバイダ、誰が実行を開始でき何を実行してよいか。
+- [`docs/USE_CASES.ja.md`](docs/USE_CASES.ja.md): やりたいこと別の設定例（ドリフト検知、手動実行、自動マージ、複数環境、Google Cloud など）。
+- [`docs/CONFIGURATION.ja.md`](docs/CONFIGURATION.ja.md): 仕組みの解説。実行の流れ、ロック、apply の条件、コメント、誰が実行を開始でき何を実行してよいか。
 - [`docs/PARAMETERS.ja.md`](docs/PARAMETERS.ja.md): アクションの入力、`nikama.yml` のキー、環境変数の一覧とデフォルト値。
 - [`examples/nikama.yml`](examples/nikama.yml): 設定スキーマの全体。
 - [`docs/MIGRATION.ja.md`](docs/MIGRATION.ja.md): Digger からの移行。

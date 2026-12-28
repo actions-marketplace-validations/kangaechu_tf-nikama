@@ -3,13 +3,13 @@
 
 use super::Lock;
 use async_trait::async_trait;
+use aws_sdk_dynamodb::Client;
 use aws_sdk_dynamodb::error::SdkError;
 use aws_sdk_dynamodb::operation::update_item::UpdateItemError;
 use aws_sdk_dynamodb::types::{
     AttributeDefinition, AttributeValue, BillingMode, KeySchemaElement, KeyType,
     ScalarAttributeType, TableStatus,
 };
-use aws_sdk_dynamodb::Client;
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -25,10 +25,7 @@ pub struct DynamoDbLock {
 
 impl DynamoDbLock {
     pub async fn new(table: &str) -> anyhow::Result<Self> {
-        let config = aws_config::load_from_env().await;
-        if config.region().is_none() {
-            anyhow::bail!("AWS_REGION is not set; it is required for the DynamoDB lock");
-        }
+        let config = crate::aws::sdk_config("DynamoDB lock").await?;
         Ok(Self {
             client: Client::new(&config),
             table: table.to_string(),
@@ -102,10 +99,10 @@ impl DynamoDbLock {
                         .table_name(&self.table)
                         .send()
                         .await;
-                    if let Ok(d) = d {
-                        if d.table().and_then(|t| t.table_status()) == Some(&TableStatus::Active) {
-                            return Ok(());
-                        }
+                    if let Ok(d) = d
+                        && d.table().and_then(|t| t.table_status()) == Some(&TableStatus::Active)
+                    {
+                        return Ok(());
                     }
                 }
                 Err(anyhow::anyhow!(
@@ -182,10 +179,10 @@ impl Lock for DynamoDbLock {
             return Ok(None);
         }
         // Respect the TTL the same way Digger does (string comparison of RFC3339).
-        if let Some(t) = item.get("timeout").and_then(|v| v.as_s().ok()) {
-            if t.as_str() < chrono::Utc::now().to_rfc3339().as_str() {
-                return Ok(None);
-            }
+        if let Some(t) = item.get("timeout").and_then(|v| v.as_s().ok())
+            && t.as_str() < chrono::Utc::now().to_rfc3339().as_str()
+        {
+            return Ok(None);
         }
         Ok(Some(tid))
     }
@@ -218,10 +215,10 @@ impl Lock for DynamoDbLock {
                 if expired {
                     continue;
                 }
-                if let Some(sk) = item.get("SK").and_then(|v| v.as_s().ok()) {
-                    if let Some(resource) = sk.strip_prefix("RES#") {
-                        out.push(resource.to_string());
-                    }
+                if let Some(sk) = item.get("SK").and_then(|v| v.as_s().ok())
+                    && let Some(resource) = sk.strip_prefix("RES#")
+                {
+                    out.push(resource.to_string());
                 }
             }
             match res.last_evaluated_key() {

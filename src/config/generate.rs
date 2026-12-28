@@ -3,7 +3,7 @@
 use super::convert::{convert_aws_role, convert_cognito};
 use super::impact::{matches_patterns, normalize_path};
 use super::raw::RawGenerateProjects;
-use super::{ConfigError, Project, DEFAULT_WORKFLOW, DEFAULT_WORKSPACE};
+use super::{ConfigError, DEFAULT_WORKFLOW, DEFAULT_WORKSPACE, Project};
 use std::path::Path;
 
 /// File extensions that make a directory a Terraform / OpenTofu root module.
@@ -90,12 +90,12 @@ fn dir_matches(dir: &str, include: Option<&str>, exclude: Option<&str>) -> bool 
 }
 
 pub(super) fn generate_projects(
-    gen: &RawGenerateProjects,
+    gen_projects: &RawGenerateProjects,
     root: &Path,
     traverse_nested: bool,
 ) -> Result<Vec<Project>, ConfigError> {
-    let has_top = gen.include.is_some() || gen.exclude.is_some();
-    if has_top && !gen.blocks.is_empty() {
+    let has_top = gen_projects.include.is_some() || gen_projects.exclude.is_some();
+    if has_top && !gen_projects.blocks.is_empty() {
         return Err(ConfigError::Validation(
             "generate_projects: use either include/exclude or blocks, not both".to_string(),
         ));
@@ -104,14 +104,21 @@ pub(super) fn generate_projects(
     let mut projects = Vec::new();
 
     if has_top {
-        let aws_role = gen.aws_role_to_assume.as_ref().map(convert_aws_role);
-        let cognito = gen
+        let aws_role = gen_projects
+            .aws_role_to_assume
+            .as_ref()
+            .map(convert_aws_role);
+        let cognito = gen_projects
             .aws_cognito_oidc
             .as_ref()
             .map(|c| convert_cognito(c, "generate_projects"))
             .transpose()?;
         for dir in &dirs {
-            if dir_matches(dir, gen.include.as_deref(), gen.exclude.as_deref()) {
+            if dir_matches(
+                dir,
+                gen_projects.include.as_deref(),
+                gen_projects.exclude.as_deref(),
+            ) {
                 projects.push(Project {
                     name: project_name_for_dir(dir),
                     dir: dir.clone(),
@@ -138,17 +145,17 @@ pub(super) fn generate_projects(
         }
     }
 
-    for (i, block) in gen.blocks.iter().enumerate() {
+    for (i, block) in gen_projects.blocks.iter().enumerate() {
         let ctx = format!("generate_projects.blocks[{}]", i);
         let aws_role = block
             .aws_role_to_assume
             .as_ref()
-            .or(gen.aws_role_to_assume.as_ref())
+            .or(gen_projects.aws_role_to_assume.as_ref())
             .map(convert_aws_role);
         let cognito = block
             .aws_cognito_oidc
             .as_ref()
-            .or(gen.aws_cognito_oidc.as_ref())
+            .or(gen_projects.aws_cognito_oidc.as_ref())
             .map(|c| convert_cognito(c, &ctx))
             .transpose()?;
         if block
@@ -203,11 +210,7 @@ pub(super) fn generate_projects(
 
 fn project_name_for_dir(dir: &str) -> String {
     let n = normalize_path(dir).replace('/', "_");
-    if n.is_empty() {
-        "root".to_string()
-    } else {
-        n
-    }
+    if n.is_empty() { "root".to_string() } else { n }
 }
 
 #[cfg(test)]

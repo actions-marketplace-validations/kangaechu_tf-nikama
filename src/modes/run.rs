@@ -1,8 +1,8 @@
 //! Shared job execution: parallel plans, level-ordered applies.
 
-use crate::aws_auth::populate_job_credentials;
 use crate::config::{Config, OnFailure};
-use crate::engine::{plan_summary_table, ApplyResult, Command, Job, JobExecutor, PlanResult};
+use crate::engine::aws_auth::populate_job_credentials;
+use crate::engine::{ApplyResult, Command, Job, JobExecutor, PlanResult, plan_summary_table};
 use crate::lock::{LockOutcome, PrLocker};
 use crate::report::{DetailKind, ReportWriter, RowStatus};
 use crate::storage::PlanStorage;
@@ -78,6 +78,7 @@ pub enum Outcome {
     },
     Destroy(ApplyResult),
     Locked,
+    #[allow(dead_code)] // whether a lock was actually released
     Unlocked(bool),
     Skipped(String),
 }
@@ -85,6 +86,7 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct JobResult {
     pub project: String,
+    #[allow(dead_code)] // kept for logging and tests
     pub command: Command,
     pub outcome: Result<Outcome, String>,
 }
@@ -124,8 +126,10 @@ pub async fn run_job(ctx: &RunContext, mut job: Job) -> JobResult {
                 let row = r.row_mut(&n);
                 row.status = if p.is_empty() {
                     RowStatus::NoChanges
-                } else {
+                } else if p.summary.affects_resources() {
                     RowStatus::Changes
+                } else {
+                    RowStatus::StateOnly
                 };
                 row.summary_table = Some(plan_summary_table(&p.summary));
                 row.plan_summary = Some(p.summary.clone());
@@ -243,11 +247,7 @@ pub(super) fn check_stored_plan_commit(
 }
 
 fn short_sha(sha: &str) -> &str {
-    if sha.len() > 12 {
-        &sha[..12]
-    } else {
-        sha
-    }
+    if sha.len() > 12 { &sha[..12] } else { sha }
 }
 
 fn format_exec_error(e: &crate::engine::ExecError) -> String {

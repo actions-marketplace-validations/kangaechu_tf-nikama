@@ -263,15 +263,17 @@ async fn lock_holder_and_unlock() {
 }
 
 #[tokio::test]
+#[allow(clippy::await_holding_lock)]
 async fn storage_from_env_selects_gcs() {
+    let _g = crate::util::test_env_guard();
     for v in [
         "PLAN_UPLOAD_DESTINATION",
         "GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET",
         "STORAGE_EMULATOR_HOST",
     ] {
-        std::env::remove_var(v);
+        crate::util::test_remove_var(v);
     }
-    std::env::set_var("PLAN_UPLOAD_DESTINATION", "gcp");
+    crate::util::test_set_var("PLAN_UPLOAD_DESTINATION", "gcp");
     let err = crate::storage::from_env().await.err().unwrap().to_string();
     assert!(
         err.contains("GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET"),
@@ -279,11 +281,11 @@ async fn storage_from_env_selects_gcs() {
         err
     );
 
-    std::env::set_var("GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET", "plans");
-    std::env::set_var("STORAGE_EMULATOR_HOST", "localhost:1");
+    crate::util::test_set_var("GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET", "plans");
+    crate::util::test_set_var("STORAGE_EMULATOR_HOST", "localhost:1");
     assert_eq!(crate::storage::from_env().await.unwrap().name(), "gcs");
 
-    std::env::set_var("PLAN_UPLOAD_DESTINATION", "azure");
+    crate::util::test_set_var("PLAN_UPLOAD_DESTINATION", "azure");
     let err = crate::storage::from_env().await.err().unwrap().to_string();
     assert!(err.contains("not supported"), "{}", err);
     for v in [
@@ -291,7 +293,7 @@ async fn storage_from_env_selects_gcs() {
         "GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET",
         "STORAGE_EMULATOR_HOST",
     ] {
-        std::env::remove_var(v);
+        crate::util::test_remove_var(v);
     }
 }
 

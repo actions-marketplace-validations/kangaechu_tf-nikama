@@ -1,7 +1,7 @@
 //! Per-job AWS credentials: GitHub OIDC → STS / Cognito.
 
+use super::Job;
 use crate::config::{AwsCognitoOidc, AwsRoleToAssume};
-use crate::engine::Job;
 use aws_credential_types::Credentials;
 use std::collections::BTreeMap;
 
@@ -283,15 +283,15 @@ fn apply_env_strategy(job: &mut Job, state: Option<StaticCreds>, command: Option
         job.command_env.extend(c.env_map());
     }
     // Mirror Digger: fill a missing side from the other.
-    if state.is_none() {
-        if let Some(c) = &command {
-            job.state_env.extend(c.env_map());
-        }
+    if state.is_none()
+        && let Some(c) = &command
+    {
+        job.state_env.extend(c.env_map());
     }
-    if command.is_none() {
-        if let Some(s) = &state {
-            job.command_env.extend(s.env_map());
-        }
+    if command.is_none()
+        && let Some(s) = &state
+    {
+        job.command_env.extend(s.env_map());
     }
 }
 

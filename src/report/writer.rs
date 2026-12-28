@@ -3,7 +3,7 @@
 use super::comment::{RowStatus, RunReport};
 use crate::config::CommentMode;
 use crate::engine::Command;
-use crate::github::{client::CommentInfo, GithubClient};
+use crate::github::{GithubClient, client::CommentInfo};
 use std::collections::HashMap;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
@@ -12,6 +12,7 @@ type Update = Box<dyn FnOnce(&mut RunReport) + Send + 'static>;
 
 enum Msg {
     Update(Update),
+    #[cfg(test)]
     Flush(oneshot::Sender<()>),
     /// Publish any pending changes and stop the writer task.
     Close(oneshot::Sender<()>),
@@ -57,6 +58,7 @@ impl ReportWriter {
     }
 
     /// Wait until every queued update has been published.
+    #[cfg(test)]
     pub async fn flush(&self) {
         let (tx, rx) = oneshot::channel();
         if self.tx.send(Msg::Flush(tx)).is_ok() {
@@ -225,10 +227,12 @@ fn superseded(body: &str, report: &RunReport) -> bool {
     scope.command == "plan"
         && !scope.projects.is_empty()
         && scope.projects.iter().all(|name| {
-            report
-                .rows
-                .get(name)
-                .is_some_and(|row| matches!(row.status, RowStatus::Changes | RowStatus::NoChanges))
+            report.rows.get(name).is_some_and(|row| {
+                matches!(
+                    row.status,
+                    RowStatus::Changes | RowStatus::StateOnly | RowStatus::NoChanges
+                )
+            })
         })
 }
 
@@ -287,6 +291,7 @@ async fn run(
                 f(&mut report);
                 dirty = true;
             }
+            #[cfg(test)]
             Some(Msg::Flush(tx)) => {
                 if dirty {
                     publisher.publish(&report).await;

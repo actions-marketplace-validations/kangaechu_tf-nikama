@@ -28,7 +28,8 @@
 
 | 入力 | デフォルト | 説明 |
 |---|---|---|
-| `version` | アクションの ref | インストールするリリースタグ（例: `v0.9.0`）。リリースタグ以外の ref を指定すると cargo でソースからビルドします。 |
+| `version` | アクションの ref | インストールするリリースタグ（例: `v0.13.0`）。リリースタグ以外の ref を指定するとランナーの cargo でソースからビルドします。 |
+| `verify-attestation` | `true` | リリースのビルド来歴（provenance）attestation を `gh attestation verify` で検証します（ランナーに `gh` が必要）。`SHA256SUMS` の検証は常に行います。 |
 | `mode` | `` | プルリクエストイベントでは空、`workflow_dispatch` では `manual`、スケジュール実行のドリフト検知では `drift-detection`。 |
 | `command` | `` | 手動モードのみ: `nikama plan`、`nikama apply`、`nikama destroy`（`digger ...` も受け付けます）。 |
 | `project` | `` | 手動モードのみ: 実行するプロジェクト。 |
@@ -71,9 +72,21 @@
 |---|---|---|
 | `reporting-strategy` | `comments_per_run` | `comment.mode` の Digger 名。`comments_per_run`（`single`: 実行ごとに 1 件のコメントをその場で編集）、`per_project`、`latest_run_comment`（`latest`）。`nikama.yml` に `comment.mode` が書かれていればそちらが優先されます。 |
 | `drift-detection-slack-notification-url` | `` | ドリフト通知用の Slack incoming webhook。 |
+| `drift-slack-notification-prefix` | `` | ドリフト検知時とチェック失敗時に、通知の先頭に追加する文面。`drift-slack-full-plan` の plan メッセージと実行まとめには付きません。旧名 `drift-detection-slack-notification-prefix` も引き続き使えます。 |
+| `drift-slack-full-plan` | `false` | 要約メッセージのあとに plan 出力の全文を複数メッセージに分けて Slack に送ります。デフォルトでは抜粋だけを載せ、全文はワークフロー実行へのリンクに任せます。 |
 | `drift-github-issues` | `false` | ドリフトしたプロジェクトごとに GitHub Issue を作成・更新します（`issues: write` が必要）。 |
 | `drift-github-issue-label` | `digger` | リポジトリのラベルをカンマ区切りで指定します（例 `terraform-drift,infra`）。新規 Issue には指定したラベルをすべて付け、検索ではすべてのラベルが付いた未解決の Issue を探します。 |
+| `drift-github-issues-on-error` | `true` | plan が失敗したプロジェクトにも「Drift check failed in project: <name>」という Issue を作成・更新します。`false` にすると失敗はログに出るだけになります。 |
 | `block-filters` | `` | ドリフトモード: 対象にする `generate_projects` のブロック名（カンマ区切り）。 |
+
+メンションを入れるには、Slack のユーザー ID を `<@U012AB3CD>`、ユーザーグループ ID を `<!subteam^SAZ94GDB8>` の形式で指定します。
+
+```yaml
+with:
+  mode: drift-detection
+  drift-detection-slack-notification-url: ${{ secrets.SLACK_WEBHOOK }}
+  drift-slack-notification-prefix: '<@U012AB3CD> チェック結果を確認してください。'
+```
 
 ## アクションの出力
 
@@ -120,7 +133,7 @@
 | キー | デフォルト | 説明 |
 |---|---|---|
 | `name` | 必須 | プロジェクト名。`-p` や `depends_on` で使います。 |
-| `dir` | 必須 | リポジトリルートからの相対ディレクトリ。 |
+| `dir` | 必須 | リポジトリルートからの相対ディレクトリ。この中にある別プロジェクトの `dir` 配下のファイルは、このプロジェクトには影響しません。 |
 | `workspace` | `default` | Terraform のワークスペース。 |
 | `workflow` | `default` | 使用する `workflows` 内のワークフロー名。 |
 | `opentofu` | `false` | `terraform` の代わりに `tofu` を実行します。 |
@@ -276,8 +289,11 @@ STS の代わりに Cognito ID プールから取得する認証情報。
 | `GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET` | Cloud Storage の plan バケット。 |
 | `REPORTING_STRATEGY` | `comments_per_run`、`latest_run_comment`、`per_project`。`nikama.yml` に `comment.mode` が書かれていなければ、これが `comment.mode` になります（`reporting-strategy` 参照）。 |
 | `NIKAMA_DRIFT_SLACK_WEBHOOK_URL`、`INPUT_DRIFT_DETECTION_SLACK_NOTIFICATION_URL` | ドリフト通知の Slack webhook。 |
+| `NIKAMA_DRIFT_SLACK_NOTIFICATION_PREFIX` | Action の入力 `drift-slack-notification-prefix` と同じ。 |
+| `NIKAMA_DRIFT_SLACK_FULL_PLAN` | Action の入力 `drift-slack-full-plan` と同じ。 |
 | `NIKAMA_DRIFT_GITHUB_ISSUES`、`INPUT_DRIFT_GITHUB_ISSUES` | ドリフト通知を GitHub Issue にする。どちらかが `true` なら有効。 |
 | `NIKAMA_DRIFT_GITHUB_ISSUE_LABEL` | ドリフト Issue のラベルをカンマ区切りで指定します。指定がなければ `digger` を使います。 |
+| `NIKAMA_DRIFT_GITHUB_ISSUES_ON_ERROR` | Action の入力 `drift-github-issues-on-error` と同じ。`false` でない限り失敗時の Issue は有効です。 |
 | `TF_PLUGIN_CACHE_DIR` | 設定されていると `init` ステップを 1 つずつ実行。 |
 | `NIKAMA_SERIALIZE_INIT` | `true` でも `init` ステップを 1 つずつ実行。 |
 | `TF_CLI_CONFIG_FILE` | 既存の Terraform CLI 設定。`allowed-providers` 設定時は維持したうえで拡張されます。 |

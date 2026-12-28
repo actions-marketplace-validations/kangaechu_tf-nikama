@@ -147,19 +147,18 @@ pub fn module_sources(text: &str) -> Vec<String> {
             if let Some(c) = SOURCE_INLINE.captures(rest) {
                 out.push(c[1].to_string());
             }
-        } else if let Some(d) = module_depth {
-            if depth == d + 1 {
-                if let Some(c) = SOURCE_ATTR.captures(line) {
-                    out.push(c[1].to_string());
-                }
-            }
+        } else if let Some(d) = module_depth
+            && depth == d + 1
+            && let Some(c) = SOURCE_ATTR.captures(line)
+        {
+            out.push(c[1].to_string());
         }
         let (opens, closes) = count_braces(line);
         depth = depth.saturating_add(opens).saturating_sub(closes);
-        if let Some(d) = module_depth {
-            if depth <= d {
-                module_depth = None;
-            }
+        if let Some(d) = module_depth
+            && depth <= d
+        {
+            module_depth = None;
         }
     }
     out

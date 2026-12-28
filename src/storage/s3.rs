@@ -1,14 +1,14 @@
 //! S3 plan storage.
 
 use super::{
-    decode_args, decode_no_changes, PlanMeta, PlanStorage, StoredPlan, HEAD_SHA_METADATA_KEY,
-    PLAN_ARGS_METADATA_KEY, PLAN_NO_CHANGES_METADATA_KEY,
+    HEAD_SHA_METADATA_KEY, PLAN_ARGS_METADATA_KEY, PLAN_NO_CHANGES_METADATA_KEY, PlanMeta,
+    PlanStorage, StoredPlan, decode_args, decode_no_changes,
 };
 use async_trait::async_trait;
+use aws_sdk_s3::Client;
 use aws_sdk_s3::error::SdkError;
 use aws_sdk_s3::primitives::ByteStream;
 use aws_sdk_s3::types::ServerSideEncryption;
-use aws_sdk_s3::Client;
 
 #[derive(Debug, Clone)]
 pub enum Encryption {
@@ -24,7 +24,7 @@ pub struct S3PlanStorage {
 
 impl S3PlanStorage {
     pub async fn new(bucket: &str, encryption: Option<Encryption>) -> anyhow::Result<Self> {
-        let config = aws_config::load_from_env().await;
+        let config = crate::aws::sdk_config("S3 plan storage").await?;
         Ok(Self {
             client: Client::new(&config),
             bucket: bucket.to_string(),
@@ -115,6 +115,7 @@ impl PlanStorage for S3PlanStorage {
         Ok(())
     }
 
+    #[cfg(test)]
     async fn exists(&self, key: &str) -> anyhow::Result<bool> {
         let res = self
             .client

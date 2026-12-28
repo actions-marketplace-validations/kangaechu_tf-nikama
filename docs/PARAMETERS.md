@@ -29,7 +29,8 @@ All inputs of `kangaechu/tf-nikama` are optional.
 
 | Input | Default | Description |
 |---|---|---|
-| `version` | the action ref | Release tag to install (for example `v0.9.0`). A non-release ref builds from source with cargo. |
+| `version` | the action ref | Release tag to install (for example `v0.13.0`). A non-release ref builds from source with the runner's cargo. |
+| `verify-attestation` | `true` | Verify the release's build provenance attestation with `gh attestation verify` (needs `gh` on the runner). The `SHA256SUMS` check is always done. |
 | `mode` | `` | Empty for pull request events, `manual` for `workflow_dispatch`, `drift-detection` for scheduled drift runs. |
 | `command` | `` | Manual mode only: `nikama plan`, `nikama apply` or `nikama destroy` (`digger ...` is accepted as well). |
 | `project` | `` | Manual mode only: the project to run. |
@@ -72,9 +73,21 @@ All inputs of `kangaechu/tf-nikama` are optional.
 |---|---|---|
 | `reporting-strategy` | `comments_per_run` | Digger's name for `comment.mode`: `comments_per_run` (`single`, one comment per run, edited in place), `per_project` or `latest_run_comment` (`latest`). A `comment.mode` written in `nikama.yml` wins. |
 | `drift-detection-slack-notification-url` | `` | Slack incoming webhook for drift notifications. |
+| `drift-slack-notification-prefix` | `` | Text to prepend when drift is detected or the check fails. It is not added to the plan messages of `drift-slack-full-plan` or to the run summary. The former name `drift-detection-slack-notification-prefix` is still accepted. |
+| `drift-slack-full-plan` | `false` | Post the whole plan output to Slack, split over several messages, after the summary message. By default the message carries an excerpt and links to the workflow run. |
 | `drift-github-issues` | `false` | Create or update one GitHub Issue per drifted project (needs `issues: write`). |
 | `drift-github-issue-label` | `digger` | Comma-separated repository labels, e.g. `terraform-drift,infra`. New drift issues get all specified labels. The lookup matches open issues with all those labels. |
+| `drift-github-issues-on-error` | `true` | Also open or update an issue titled "Drift check failed in project: <name>" when a project's plan fails. Set to `false` to only log failures. |
 | `block-filters` | `` | Drift mode: comma-separated `generate_projects` block names to include. |
+
+Use Slack mention syntax in the prefix. Specify a user as `<@U012AB3CD>` or a user group as `<!subteam^SAZ94GDB8>`.
+
+```yaml
+with:
+  mode: drift-detection
+  drift-detection-slack-notification-url: ${{ secrets.SLACK_WEBHOOK }}
+  drift-slack-notification-prefix: '<@U012AB3CD> Please check this result.'
+```
 
 ## Action outputs
 
@@ -121,7 +134,7 @@ Unknown keys are errors. The file is read from the checkout unless
 | Key | Default | Description |
 |---|---|---|
 | `name` | required | Project name, used with `-p` and in `depends_on`. |
-| `dir` | required | Directory relative to the repository root. |
+| `dir` | required | Directory relative to the repository root. Files under the `dir` of another project nested inside it do not impact this project. |
 | `workspace` | `default` | Terraform workspace. |
 | `workflow` | `default` | Name of the workflow in `workflows` to use. |
 | `opentofu` | `false` | Run `tofu` instead of `terraform`. |
@@ -279,8 +292,11 @@ both are set; the Digger name is a fallback. Empty values count as unset.
 | `GOOGLE_STORAGE_PLAN_ARTEFACT_BUCKET` | Cloud Storage plan bucket. |
 | `REPORTING_STRATEGY` | `comments_per_run`, `latest_run_comment` or `per_project`; sets `comment.mode` unless `nikama.yml` writes it (see `reporting-strategy`). |
 | `NIKAMA_DRIFT_SLACK_WEBHOOK_URL`, `INPUT_DRIFT_DETECTION_SLACK_NOTIFICATION_URL` | Slack webhook for drift notifications. |
+| `NIKAMA_DRIFT_SLACK_NOTIFICATION_PREFIX` | Same as the `drift-slack-notification-prefix` action input. |
+| `NIKAMA_DRIFT_SLACK_FULL_PLAN` | Same as the `drift-slack-full-plan` action input. |
 | `NIKAMA_DRIFT_GITHUB_ISSUES`, `INPUT_DRIFT_GITHUB_ISSUES` | Drift notifications as GitHub Issues; enabled when either is `true`. |
 | `NIKAMA_DRIFT_GITHUB_ISSUE_LABEL` | Comma-separated labels for drift issues. Defaults to `digger` when no label is specified. |
+| `NIKAMA_DRIFT_GITHUB_ISSUES_ON_ERROR` | Same as the `drift-github-issues-on-error` action input; issues for failed checks are on unless this is `false`. |
 | `TF_PLUGIN_CACHE_DIR` | When set, `init` steps run one at a time. |
 | `NIKAMA_SERIALIZE_INIT` | `true` also runs `init` steps one at a time. |
 | `TF_CLI_CONFIG_FILE` | Existing Terraform CLI configuration; kept and extended when `allowed-providers` is set. |

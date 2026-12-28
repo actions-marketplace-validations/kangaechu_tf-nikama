@@ -7,9 +7,9 @@
 
 use super::Lock;
 use async_trait::async_trait;
+use aws_sdk_s3::Client;
 use aws_sdk_s3::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::primitives::ByteStream;
-use aws_sdk_s3::Client;
 use std::time::Duration;
 
 pub const LOCK_ID_KEY: &str = "lockid";
@@ -26,7 +26,7 @@ pub struct S3Lock {
 
 impl S3Lock {
     pub async fn new(bucket: &str) -> anyhow::Result<Self> {
-        let config = aws_config::load_from_env().await;
+        let config = crate::aws::sdk_config("S3 lock").await?;
         Ok(Self::with_client(Client::new(&config), bucket))
     }
 

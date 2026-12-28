@@ -34,7 +34,7 @@ pub fn normalize(p: &str) -> Result<String, String> {
             return Err(format!(
                 "invalid provider pattern '{}': expected namespace/type or hostname/namespace/type",
                 p
-            ))
+            ));
         }
     };
     for s in &segs {

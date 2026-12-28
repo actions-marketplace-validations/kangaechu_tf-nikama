@@ -2,7 +2,7 @@
 //! of the working tree, so that a pull request cannot change the
 //! configuration it is run with.
 
-use super::{load_from_str, ConfigError, Loaded, CONFIG_FILE_NAMES, LEGACY_CONFIG_FILE_NAMES};
+use super::{CONFIG_FILE_NAMES, ConfigError, LEGACY_CONFIG_FILE_NAMES, Loaded, load_from_str};
 use crate::github::GithubClient;
 use std::path::{Path, PathBuf};
 

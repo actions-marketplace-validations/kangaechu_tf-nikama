@@ -74,7 +74,7 @@ pub fn parse_comment(
                 dirs: vec![],
                 no_lock: false,
                 extra_args: vec![],
-            }))
+            }));
         }
     };
     let verb = match verb_token.to_ascii_lowercase().as_str() {
@@ -128,7 +128,7 @@ pub fn parse_comment(
                 no_lock = true;
             }
             other if other.starts_with('-') => {
-                return Some(Err(CommentParseError::UnknownFlag(other.to_string())))
+                return Some(Err(CommentParseError::UnknownFlag(other.to_string())));
             }
             // Trailing free text is ignored (e.g. "digger plan please").
             _ => {}

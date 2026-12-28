@@ -31,7 +31,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
             return Err(ConfigError::Validation(format!(
                 "dependency_configuration.mode must be 'hard' or 'soft', got '{}'",
                 other
-            )))
+            )));
         }
     };
 
@@ -48,7 +48,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
             return Err(ConfigError::Validation(format!(
                 "dependency_configuration.on_failure must be 'skip_dependents', 'abort' or 'continue', got '{}'",
                 other
-            )))
+            )));
         }
     };
 
@@ -60,7 +60,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
             return Err(ConfigError::Validation(format!(
                 "auto_merge_strategy must be squash, merge or rebase, got '{}'",
                 other
-            )))
+            )));
         }
     };
 
@@ -90,7 +90,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
                     return Err(ConfigError::Validation(format!(
                         "comment.mode must be single, per_project or latest, got '{}'",
                         other
-                    )))
+                    )));
                 }
             },
             show_empty_plans: match c.show_empty_plans.as_deref().unwrap_or("table") {
@@ -101,7 +101,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
                     return Err(ConfigError::Validation(format!(
                         "comment.show_empty_plans must be table, hide or details, got '{}'",
                         other
-                    )))
+                    )));
                 }
             },
             per_project_status: c.per_project_status.unwrap_or(false),
@@ -121,7 +121,7 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
                 return Err(ConfigError::Validation(format!(
                     "pr_locks must be true, false, on_plan, on_apply or disabled, got '{}'",
                     other
-                )))
+                )));
             }
         },
     };
@@ -145,10 +145,11 @@ pub(super) fn convert(raw: RawConfig, dir: &Path) -> Result<Config, ConfigError>
     }
     let mut drift_include_patterns = raw.drift_include_patterns;
     let mut drift_exclude_patterns = raw.drift_exclude_patterns;
-    if let Some(gen) = raw.generate_projects {
-        drift_include_patterns.extend(gen.drift_include_patterns.iter().cloned());
-        drift_exclude_patterns.extend(gen.drift_exclude_patterns.iter().cloned());
-        let generated = generate::generate_projects(&gen, dir, traverse_to_nested_projects)?;
+    if let Some(gen_projects) = raw.generate_projects {
+        drift_include_patterns.extend(gen_projects.drift_include_patterns.iter().cloned());
+        drift_exclude_patterns.extend(gen_projects.drift_exclude_patterns.iter().cloned());
+        let generated =
+            generate::generate_projects(&gen_projects, dir, traverse_to_nested_projects)?;
         projects.extend(generated);
     }
 
@@ -560,7 +561,7 @@ fn convert_step(st: RawStep) -> Result<Step, String> {
                             return Err(format!(
                                 "{} step must be a mapping, got {:?}",
                                 action, other
-                            ))
+                            ));
                         }
                     };
                     for k in map.keys() {
@@ -568,7 +569,7 @@ fn convert_step(st: RawStep) -> Result<Step, String> {
                             Some(a) if a == action => {}
                             Some("extra_args") => {}
                             other => {
-                                return Err(format!("unknown key {:?} in {} step", other, action))
+                                return Err(format!("unknown key {:?} in {} step", other, action));
                             }
                         }
                     }

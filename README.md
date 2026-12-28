@@ -130,7 +130,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/merge', github.event.issue.number) || '' }}
+          ref: ${{ github.event_name == 'issue_comment' && format('refs/pull/{0}/{1}', github.event.issue.number, github.event.issue.state == 'closed' && 'head' || 'merge') || '' }}
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
@@ -138,7 +138,7 @@ jobs:
         with:
           role-to-assume: arn:aws:iam::123456789012:role/nikama
           aws-region: ap-northeast-1
-      - uses: kangaechu/tf-nikama@v0.9.0
+      - uses: kangaechu/tf-nikama@v0.13.0
         with:
           upload-plan-destination: aws
           upload-plan-destination-s3-bucket: my-plan-bucket
@@ -159,7 +159,8 @@ Open a pull request that touches `infra/app` and you get the comment above.
 
 **Read on**
 
-- [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md): how a run works (locks, apply requirements, auto-merge), lock and plan storage providers, who can start a run and what it may execute.
+- [`docs/USE_CASES.md`](docs/USE_CASES.md): settings by what you want to achieve (drift detection, manual runs, auto-merge, several environments, Google Cloud, ...).
+- [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md): how it works. How a run works, locks, apply requirements, comments, who can start a run and what it may execute.
 - [`docs/PARAMETERS.md`](docs/PARAMETERS.md): every action input, `nikama.yml` key and environment variable with its default.
 - [`examples/nikama.yml`](examples/nikama.yml): the full configuration schema.
 - [`docs/MIGRATION.md`](docs/MIGRATION.md): switching over from Digger.

@@ -1,8 +1,8 @@
 //! Google Cloud Storage plan storage.
 
 use super::{
-    decode_args, decode_no_changes, PlanMeta, PlanStorage, StoredPlan, HEAD_SHA_METADATA_KEY,
-    PLAN_ARGS_METADATA_KEY, PLAN_NO_CHANGES_METADATA_KEY,
+    HEAD_SHA_METADATA_KEY, PLAN_ARGS_METADATA_KEY, PLAN_NO_CHANGES_METADATA_KEY, PlanMeta,
+    PlanStorage, StoredPlan, decode_args, decode_no_changes,
 };
 use crate::gcs::GcsClient;
 use async_trait::async_trait;
@@ -77,6 +77,7 @@ impl PlanStorage for GcsPlanStorage {
         Ok(())
     }
 
+    #[cfg(test)]
     async fn exists(&self, key: &str) -> anyhow::Result<bool> {
         Ok(self.client.info(&self.bucket, key).await?.is_some())
     }

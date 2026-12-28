@@ -2,11 +2,10 @@
 
 use crate::config::{self, Config};
 use crate::github::{GithubClient, GithubContext};
-use crate::modes::{self, exit};
+use crate::modes::{self, Env, exit};
 use clap::Parser;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::Mutex;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -38,27 +37,6 @@ pub struct Args {
     /// Only load and validate the configuration, then print the projects
     #[arg(long)]
     pub validate: bool,
-}
-
-/// Runtime environment shared by the modes.
-pub struct Env {
-    pub repo_root: PathBuf,
-    pub work_root: PathBuf,
-    pub max_parallel: Option<usize>,
-    pub serialize_init: bool,
-    /// Terraform CLI configuration enforcing the provider allowlist, if any.
-    pub cli_config: Option<String>,
-}
-
-impl Env {
-    /// Mutex used to serialise `terraform init` when a plugin cache is in use.
-    pub fn init_lock(&self) -> Option<Arc<Mutex<()>>> {
-        if self.serialize_init {
-            Some(Arc::new(Mutex::new(())))
-        } else {
-            None
-        }
-    }
 }
 
 /// `--log-level` (clap already fills it from `NIKAMA_LOG_LEVEL`), then the
@@ -154,7 +132,9 @@ pub async fn run() -> i32 {
             }
         }
         (Some(_), false) => {
-            tracing::info!("config-ref only applies to pull request runs; reading the configuration from the working tree");
+            tracing::info!(
+                "config-ref only applies to pull request runs; reading the configuration from the working tree"
+            );
             match load_local_config(&args, &repo_root) {
                 Ok(l) => l,
                 Err(code) => return code,
@@ -216,7 +196,9 @@ pub async fn run() -> i32 {
 
     // CI detection.
     if !args.local && crate::util::env_opt("GITHUB_ACTIONS").is_none() {
-        tracing::error!("GITHUB_ACTIONS is not set: nikama runs inside GitHub Actions (use --local for manual runs)");
+        tracing::error!(
+            "GITHUB_ACTIONS is not set: nikama runs inside GitHub Actions (use --local for manual runs)"
+        );
         return exit::NO_CI;
     }
 
@@ -262,7 +244,9 @@ pub async fn run() -> i32 {
                 return exit::CONFIG;
             };
             let Some(context_json) = crate::util::env_opt("GITHUB_CONTEXT") else {
-                tracing::error!("GITHUB_CONTEXT is not set; pass `GITHUB_CONTEXT: ${{{{ toJson(github) }}}}` in the step env");
+                tracing::error!(
+                    "GITHUB_CONTEXT is not set; pass `GITHUB_CONTEXT: ${{{{ toJson(github) }}}}` in the step env"
+                );
                 return exit::CONTEXT;
             };
             let ctx = match GithubContext::parse(&context_json) {
@@ -346,11 +330,7 @@ fn provider_cli_config(config: &Config) -> anyhow::Result<Option<String>> {
     let input = match crate::util::env_opt("NIKAMA_ALLOWED_PROVIDERS") {
         Some(s) => {
             let list = providers::parse_list(&s).map_err(|e| anyhow::anyhow!(e))?;
-            if list.is_empty() {
-                None
-            } else {
-                Some(list)
-            }
+            if list.is_empty() { None } else { Some(list) }
         }
         None => None,
     };

@@ -1,10 +1,10 @@
 //! Project dependency graph.
 
 use super::{ConfigError, Project};
+use petgraph::Direction;
 use petgraph::algo::toposort;
 use petgraph::graph::{DiGraph, NodeIndex};
 use petgraph::visit::EdgeRef;
-use petgraph::Direction;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Directed graph with an edge from each dependency to its dependent
@@ -67,6 +67,7 @@ impl DependencyGraph {
 
     /// Stable topological order of the given subset: dependencies first,
     /// ties broken by name.
+    #[cfg(test)]
     pub fn sorted(&self, names: &[String]) -> Vec<String> {
         self.levels(names).into_iter().flatten().collect()
     }

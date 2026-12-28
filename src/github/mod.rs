@@ -8,5 +8,5 @@ pub mod events;
 mod tests;
 
 pub use client::{GithubClient, PrInfo};
-pub use comment_cmd::{parse_comment, CommentVerb};
+pub use comment_cmd::{CommentVerb, parse_comment};
 pub use context::GithubContext;
